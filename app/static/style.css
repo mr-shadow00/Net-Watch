@@ -427,6 +427,7 @@ footer {
 .modal-body label:first-child { margin-top: 0; }
 
 .modal-body input[type="text"],
+.modal-body input[type="password"],
 .modal-body textarea {
   background: var(--ink);
   border: 1px solid var(--panel-line);
@@ -439,6 +440,7 @@ footer {
 }
 
 .modal-body input[type="text"]:focus,
+.modal-body input[type="password"]:focus,
 .modal-body textarea:focus {
   outline: none;
   border-color: var(--cyan);
@@ -985,3 +987,7 @@ a:focus-visible {
 tbody tr.is-archived {
   opacity: 0.55;
 }
+
+#pwFields input { box-sizing: border-box; }
+#pwMsg.ok { color: var(--cyan); }
+#pwMsg.err { color: var(--red); }

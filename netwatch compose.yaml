@@ -24,11 +24,13 @@ services:
       - TZ=Asia/Dhaka
       - PUBLIC_IP_ENABLED=true
       - PUBLIC_IP_INTERVAL=600
-      # Security — set a password to require login. Leave blank for no auth.
+      # Security - login is always required. On first visit you create a
+      # password in the web UI (change it any time with the key icon).
+      # Optional: set AUTH_PASSWORD here to fix the password instead
+      # (then it can't be changed in the UI).
       - AUTH_PASSWORD=
-      # SECRET_KEY signs login sessions. If left blank, one is generated at
-      # startup (sessions won't survive a restart). Set your own random
-      # string here to keep sessions valid across restarts.
+      # Optional. Signs login sessions. If blank, a random one is generated
+      # once and saved in the data folder, so logins survive restarts.
       - SECRET_KEY=
       # Auto-archive devices offline this many days (0 disables it). Pinned
       # and known devices are never auto-archived.

@@ -24,7 +24,8 @@
     <span class="dot">·</span>
     <span id="intervalLabel">every {{ interval }}s</span>
   </div>
-  <form method="POST" action="/logout" id="logoutForm" style="display:none;">
+  <button type="button" class="logout-btn" id="pwBtn" title="Change password" style="margin-left:12px;"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><line x1="10.85" y1="12.15" x2="19" y2="4"/><line x1="18" y1="5" x2="21" y2="8"/><line x1="15" y1="8" x2="18" y2="11"/></svg></button>
+  <form method="POST" action="/logout" id="logoutForm">
     <button type="submit" class="logout-btn" title="Sign out">
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
     </button>
@@ -155,6 +156,31 @@
   </section>
 
 </main>
+
+<div class="modal-backdrop" id="pwBackdrop">
+  <div class="modal" style="max-width:380px;">
+    <div class="modal-header">
+      <span>Change password</span>
+      <button class="modal-close" id="pwClose">×</button>
+    </div>
+    <div class="modal-body">
+      <div id="pwEnvNote" style="display:none;color:var(--text-dim);font-size:13px;">The password is set by the <code>AUTH_PASSWORD</code> environment variable, so it can only be changed in the compose file.</div>
+      <div id="pwFields">
+        <label>Current password</label>
+        <input type="password" id="pwCurrent" autocomplete="current-password" style="width:100%;margin-bottom:12px;">
+        <label>New password <span style="color:var(--text-dim)">min 6 characters</span></label>
+        <input type="password" id="pwNew" autocomplete="new-password" style="width:100%;">
+      </div>
+      <div id="pwMsg" style="font-size:13px;margin-top:12px;"></div>
+    </div>
+    <div class="modal-footer">
+      <div class="modal-footer-right" style="margin-left:auto;">
+        <button class="btn-ghost" id="pwCancel">Cancel</button>
+        <button class="btn-primary" id="pwSave">Change password</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <div class="modal-backdrop" id="editBackdrop">
   <div class="modal">

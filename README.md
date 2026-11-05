@@ -25,10 +25,13 @@ scan will only see the VM's isolated network segment.
 
 ## Optional features (all off/default unless you set the env var)
 
-- **Password login** — set `AUTH_PASSWORD` to require a password before the
-  dashboard loads. Also set `SECRET_KEY` to a random string if you want
-  logins to survive a container restart (otherwise a new key is generated
-  each start and everyone gets logged out).
+- **Password login** — always on. The first time you open the dashboard it
+  asks you to create a password. Change it later with the key icon in the top
+  bar; the logout icon is next to it. Logins last 30 days. The password is
+  stored as a hash in `/data/auth.json`. Forgot it? Stop the app, delete
+  `auth.json` from the data folder, start again, and create a new one.
+  Optional: set `AUTH_PASSWORD` in the compose file to fix the password there
+  instead (then the UI can't change it). `SECRET_KEY` is optional too.
 - **Stale device auto-archive** — `STALE_DAYS` (default 30, set to 0 to
   disable) hides devices that haven't been seen in that many days. Pinned
   and known devices are never auto-archived. Archived devices aren't

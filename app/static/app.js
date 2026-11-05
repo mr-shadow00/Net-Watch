@@ -1,3 +1,17 @@
+// If the login session ends (expired, or password changed elsewhere), any
+// API call comes back 401 - send the user to the login page.
+(function () {
+  const origFetch = window.fetch;
+  window.fetch = async function () {
+    const res = await origFetch.apply(this, arguments);
+    if (res.status === 401) {
+      const url = typeof arguments[0] === "string" ? arguments[0] : (arguments[0] && arguments[0].url) || "";
+      if (url.indexOf("/api/") !== -1 && url.indexOf("/api/auth/") === -1) window.location.href = "/login";
+    }
+    return res;
+  };
+})();
+
 let knownIps = new Set();
 let firstLoad = true;
 let allDevices = [];
@@ -1006,3 +1020,57 @@ if ("serviceWorker" in navigator) {
     });
   });
 }
+
+
+// ---------- change password ----------
+(function () {
+  const bd = document.getElementById("pwBackdrop");
+  const msg = document.getElementById("pwMsg");
+  const cur = document.getElementById("pwCurrent");
+  const nw = document.getElementById("pwNew");
+  const saveBtn = document.getElementById("pwSave");
+  let fromEnv = false;
+
+  function setMsg(text, cls) {
+    msg.textContent = text || "";
+    msg.className = cls || "";
+  }
+  function close() { bd.classList.remove("open"); }
+
+  document.getElementById("pwBtn").addEventListener("click", async () => {
+    setMsg("");
+    cur.value = "";
+    nw.value = "";
+    try {
+      const st = await (await fetch("/api/status")).json();
+      fromEnv = !!st.password_from_env;
+    } catch (e) {}
+    document.getElementById("pwFields").style.display = fromEnv ? "none" : "block";
+    document.getElementById("pwEnvNote").style.display = fromEnv ? "block" : "none";
+    saveBtn.style.display = fromEnv ? "none" : "";
+    bd.classList.add("open");
+    if (!fromEnv) cur.focus();
+  });
+  document.getElementById("pwClose").addEventListener("click", close);
+  document.getElementById("pwCancel").addEventListener("click", close);
+  bd.addEventListener("click", (e) => { if (e.target === bd) close(); });
+
+  saveBtn.addEventListener("click", async () => {
+    setMsg("");
+    try {
+      const res = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword: cur.value, newPassword: nw.value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Failed");
+      cur.value = "";
+      nw.value = "";
+      setMsg("Password changed", "ok");
+      setTimeout(close, 1200);
+    } catch (e) {
+      setMsg(e.message, "err");
+    }
+  });
+})();

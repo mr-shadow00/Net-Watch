@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>netwatch — sign in</title>
+<title>netwatch — {% if setup %}create password{% else %}sign in{% endif %}</title>
 <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
 <link rel="stylesheet" href="/static/fonts.css">
 <link rel="stylesheet" href="/static/style.css">
@@ -56,6 +56,7 @@
     cursor: pointer;
   }
   .login-card button:hover { opacity: 0.9; }
+  .login-sub { color: var(--text-dim); font-size: 13px; margin: -14px 0 18px; }
   .login-error {
     color: var(--red);
     font-size: 13px;
@@ -67,10 +68,17 @@
   <div class="login-card">
     <img src="/static/icon.svg" alt="">
     <h1>netwatch</h1>
+    {% if setup %}<p class="login-sub">First run: create a password (min 6 characters)</p>{% endif %}
     <form method="POST" action="/login">
       {% if error %}<div class="login-error">{{ error }}</div>{% endif %}
+      {% if setup %}
+      <input type="password" name="password" placeholder="New password" autofocus autocomplete="new-password" required>
+      <input type="password" name="confirm" placeholder="Confirm password" autocomplete="new-password" required>
+      <button type="submit">Create password</button>
+      {% else %}
       <input type="password" name="password" placeholder="Password" autofocus autocomplete="current-password">
       <button type="submit">Sign in</button>
+      {% endif %}
     </form>
   </div>
 </body>

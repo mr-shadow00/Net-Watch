@@ -1,5 +1,6 @@
 import fcntl
 import hmac
+import json
 import ipaddress
 import os
 import re
@@ -13,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 from flask import Flask, jsonify, redirect, render_template, request, session, url_for
+from werkzeug.security import check_password_hash, generate_password_hash
 
 # ---------- config (all via env vars) ----------
 SUBNET = os.environ.get("SUBNET", "192.168.1.0/24")
@@ -26,8 +28,7 @@ NMAP_ARGS = os.environ.get("NMAP_ARGS", "-sn")  # ping/ARP sweep, no port scan b
 PUBLIC_IP_INTERVAL = int(os.environ.get("PUBLIC_IP_INTERVAL", "600"))  # seconds between WAN IP checks
 PUBLIC_IP_ENABLED = os.environ.get("PUBLIC_IP_ENABLED", "true").strip().lower() != "false"
 
-AUTH_PASSWORD = os.environ.get("AUTH_PASSWORD", "").strip()  # blank = no login required
-SECRET_KEY = os.environ.get("SECRET_KEY", "").strip() or os.urandom(32).hex()
+AUTH_PASSWORD = os.environ.get("AUTH_PASSWORD", "").strip()  # optional: fixes the password via env. Blank = create it in the web UI on first visit
 
 STALE_DAYS = int(os.environ.get("STALE_DAYS", "30"))  # 0 disables auto-archiving of stale devices
 
@@ -103,26 +104,104 @@ def detect_self():
 
 SELF_IP, SELF_MAC = detect_self()
 
+# ---------- auth store (password hash + session secret live next to the DB) ----------
+AUTH_FILE = os.path.join(os.path.dirname(DB_PATH) or ".", "auth.json")
+auth_file_lock = threading.Lock()
+
+
+def read_auth():
+    try:
+        with open(AUTH_FILE) as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
+
+def write_auth(data):
+    os.makedirs(os.path.dirname(AUTH_FILE) or ".", exist_ok=True)
+    tmp = AUTH_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=2)
+    os.replace(tmp, AUTH_FILE)
+
+
+def get_session_secret():
+    """SECRET_KEY env wins; otherwise a random secret is generated once and
+    saved, so logins survive container restarts."""
+    env_key = os.environ.get("SECRET_KEY", "").strip()
+    if env_key:
+        return env_key
+    with auth_file_lock:
+        data = read_auth()
+        if not data.get("secret"):
+            data["secret"] = os.urandom(32).hex()
+            write_auth(data)
+        return data["secret"]
+
+
 app = Flask(__name__)
-app.secret_key = SECRET_KEY
+app.secret_key = get_session_secret()
 app.permanent_session_lifetime = timedelta(days=30)
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_HTTPONLY"] = True
 db_lock = threading.Lock()
 scan_state_lock = threading.Lock()
 scan_in_progress = False
 scan_now_event = threading.Event()
 
 
-# ---------- auth (only enforced if AUTH_PASSWORD is set) ----------
+# ---------- auth ----------
+# Login is always required. The password is either fixed by the AUTH_PASSWORD
+# env var, or created on first visit and stored as a hash in auth.json.
+failed_logins = {}  # ip -> (count, first_time)
+
+
+def password_configured():
+    return bool(AUTH_PASSWORD) or bool(read_auth().get("password_hash"))
+
+
+def verify_password(pw):
+    if AUTH_PASSWORD:
+        return hmac.compare_digest(pw.encode(), AUTH_PASSWORD.encode())
+    h = read_auth().get("password_hash")
+    return bool(h) and check_password_hash(h, pw)
+
+
+def current_epoch():
+    return read_auth().get("epoch", 0)
+
+
+def start_session():
+    session.permanent = True
+    session["authed"] = True
+    session["epoch"] = current_epoch()
+
+
 def is_authenticated():
-    if not AUTH_PASSWORD:
-        return True
-    return session.get("authed") is True
+    return session.get("authed") is True and session.get("epoch", 0) == current_epoch()
+
+
+def login_blocked(ip):
+    rec = failed_logins.get(ip)
+    if not rec:
+        return False
+    count, first = rec
+    if time.time() - first > 900:
+        failed_logins.pop(ip, None)
+        return False
+    return count >= 10
+
+
+def note_failed_login(ip):
+    rec = failed_logins.get(ip)
+    if not rec or time.time() - rec[1] > 900:
+        failed_logins[ip] = (1, time.time())
+    else:
+        failed_logins[ip] = (rec[0] + 1, rec[1])
 
 
 @app.before_request
 def require_login():
-    if not AUTH_PASSWORD:
-        return
     if request.path in ("/login", "/manifest.json", "/sw.js") or request.path.startswith("/static/"):
         return
     if is_authenticated():
@@ -134,21 +213,60 @@ def require_login():
 
 @app.route("/login", methods=["GET", "POST"])
 def login():
+    setup = not password_configured()
     error = None
     if request.method == "POST":
         submitted = request.form.get("password", "")
-        if hmac.compare_digest(submitted, AUTH_PASSWORD):
-            session.permanent = True
-            session["authed"] = True
-            return redirect(url_for("index"))
-        error = "Incorrect password"
-    return render_template("login.html", error=error)
+        if setup:
+            if len(submitted) < 6:
+                error = "Password must be at least 6 characters"
+            elif submitted != request.form.get("confirm", ""):
+                error = "Passwords do not match"
+            else:
+                with auth_file_lock:
+                    data = read_auth()
+                    data["password_hash"] = generate_password_hash(submitted)
+                    write_auth(data)
+                start_session()
+                return redirect(url_for("index"))
+        else:
+            ip = request.remote_addr or "?"
+            if login_blocked(ip):
+                error = "Too many attempts. Try again in 15 minutes."
+            elif verify_password(submitted):
+                failed_logins.pop(ip, None)
+                start_session()
+                return redirect(url_for("index"))
+            else:
+                note_failed_login(ip)
+                error = "Incorrect password"
+    return render_template("login.html", error=error, setup=setup)
 
 
 @app.route("/logout", methods=["POST"])
 def logout():
-    session.pop("authed", None)
+    session.clear()
     return redirect(url_for("login"))
+
+
+@app.route("/api/auth/password", methods=["POST"])
+def change_password():
+    if AUTH_PASSWORD:
+        return jsonify({"error": "Password is set by the AUTH_PASSWORD environment variable"}), 400
+    body = request.get_json(silent=True) or {}
+    current = str(body.get("currentPassword", ""))
+    new = str(body.get("newPassword", ""))
+    if not verify_password(current):
+        return jsonify({"error": "Current password is wrong"}), 401
+    if len(new) < 6:
+        return jsonify({"error": "New password must be at least 6 characters"}), 400
+    with auth_file_lock:
+        data = read_auth()
+        data["password_hash"] = generate_password_hash(new)
+        data["epoch"] = data.get("epoch", 0) + 1  # logs out every other session
+        write_auth(data)
+    start_session()
+    return jsonify({"ok": True})
 
 
 # ---------- database ----------
@@ -892,7 +1010,8 @@ def api_status():
             "device_types": DEVICE_TYPES,
             "group_tags": GROUP_TAGS,
             "stale_days": STALE_DAYS,
-            "auth_enabled": bool(AUTH_PASSWORD),
+            "auth_enabled": True,
+            "password_from_env": bool(AUTH_PASSWORD),
             "public_ip": public_ip_row["ip"] if public_ip_row else None,
             "public_ip_checked": public_ip_row["last_checked"] if public_ip_row else None,
             "public_ip_notify_enabled": bool(public_ip_row["notify_enabled"]) if public_ip_row else True,
