@@ -78,6 +78,8 @@ New devices that appear on the network always trigger an alert, unless they are 
 
 ```text
 netwatch/
+├── Dockerfile
+├── .dockerignore
 ├── app/
 │   ├── app.py                 Flask application, scanner and alerts
 │   ├── requirements.txt       Python dependencies
@@ -99,41 +101,19 @@ netwatch/
 
 ## Installation on ZimaOS or CasaOS
 
-### 1. Copy the files to your server
+The app comes as a ready-made Docker image, `mrshadow00/netwatch:latest`. You don't need to copy any app files to the server.
 
-Create the folder `/DATA/AppData/netwatch/app` on your server and copy the **contents** of the repository's `app` folder into it, so that `app.py` sits directly inside `/DATA/AppData/netwatch/app`. The `docs` folder and the compose file do not need to be copied.
+### 1. Add the app
 
-```text
-/DATA/AppData/netwatch/
-├── app/
-│   ├── app.py               <- copy
-│   ├── requirements.txt     <- copy
-│   ├── templates/           <- copy the whole folder
-│   └── static/              <- copy the whole folder
-└── data/                    <- created automatically
-    └── netwatch.db              device history, settings and password hash
-```
+Import `netwatch compose.yaml` as a custom app (or run `docker compose -f "netwatch compose.yaml" up -d`). First set `SUBNET`, `DISCORD_WEBHOOK_URL` (clear it to turn alerts off), `TZ` and optionally `AUTH_PASSWORD`. Your data is stored in `/DATA/AppData/netwatch/data`.
 
-### 2. Edit the compose file
+### 2. Open it
 
-Open `netwatch compose.yaml` and set at least these values before installing:
+Open the app's port in your browser and finish the first-run setup.
 
-| Variable | What to set |
-| --- | --- |
-| `SUBNET` | Your network range, for example `192.168.1.0/24`. |
-| `DISCORD_WEBHOOK_URL` | Your Discord webhook address, or clear the value to turn alerts off. The file contains a placeholder. |
-| `TZ` | Your time zone. The file is set to `Asia/Dhaka`. |
-| `AUTH_PASSWORD` | Optional. Leave empty to create the password in the browser. |
+### Updating
 
-### 3. Add the app
-
-1. Open the **Custom Install** option in your ZimaOS or CasaOS dashboard.
-2. Choose **Import** and paste the edited compose file.
-3. Click **Install**.
-
-The first start installs nmap and the Python packages inside the container, so it needs an internet connection and can take a few minutes. After that, open `http://<server-ip>:8642`.
-
-> **Host networking:** Netwatch runs with `network_mode: host` so that nmap can see your real network, including MAC addresses. The app therefore listens directly on port `8642` of your server, and the `ports` entry in the compose file is not used.
+Use the app's check for update option, or run `docker compose -f "netwatch compose.yaml" pull` followed by `docker compose -f "netwatch compose.yaml" up -d`. The data folder is kept.
 
 ## Configuration
 
@@ -197,5 +177,4 @@ Open `http://localhost:8642`. Reading MAC addresses may require administrator ri
 | No devices appear | Check that `SUBNET` matches your real network, and that the container uses host networking. |
 | Devices show no MAC address or vendor | MAC addresses are only visible for devices on the same subnet as the server. Vendor names also need `VENDOR_LOOKUP_ENABLED=true` and internet access. |
 | No Discord alerts | Check that `DISCORD_WEBHOOK_URL` holds your real webhook address and not the placeholder. |
-| The page does not load right after installing | The first start installs nmap and Python packages. Wait a few minutes and refresh. |
 | "Too many attempts" at login | Wait 15 minutes and try again. |
